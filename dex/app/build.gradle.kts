@@ -16,6 +16,7 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        multiDexEnabled = false
     }
 
     buildTypes {
@@ -45,6 +46,7 @@ dependencies {
     implementation(libs.refine.runtime)
     implementation(libs.httpclient5.fluent)
     implementation(libs.slf4j.simple)
+    implementation(libs.gson)
 
     compileOnly(project(":hiddenapi"))
 }

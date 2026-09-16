@@ -4,9 +4,9 @@ compileSdk = "35"
 minSdk = "24"
 targetSdk = "35"
 # __(API)____(version)_(abi)
-versionCode = "3501140"
+versionCode = "3501190"
 versionCodeAlpha = "23"
-versionName = "2.0.7"
+versionName = "2.0.12"
 
 # libraries
 accompanist = "0.30.1"
@@ -32,7 +32,7 @@ zip4j = "2.11.5"
 kotlinx-coroutines-core-jvm = "1.8.0"
 room = "2.6.1"
 coil-compose = "2.4.0"
-dotlottie-android = "0.6.1"
+dotlottie-android = "0.9.2"
 palette = "1.0.0"
 google-services = "4.3.15" # Pinned: https://github.com/firebase/firebase-android-sdk/issues/4693#issuecomment-1765778239
 firebase-crashlytics-gradle = "2.9.9" # Pinned for module usage, workaround: https://github.com/xamarin/GooglePlayServicesComponents/issues/642#issuecomment-1221520982
@@ -51,7 +51,7 @@ bountycastle = "1.79"
 animation-graphics = "1.7.6"
 
 # plugins
-android-gradle-plugin = "8.7.3"
+android-gradle-plugin = "8.11.1"
 kotlin = "2.0.21"
 hilt = "2.48"
 hilt-work-compiler = "1.2.0"

@@ -110,5 +110,48 @@
     "actions": {
       "Turkish": 0
     }
+  },
+  "davdavid7xw@gmail.com": {
+    "name": "david7xw",
+    "avatar": "https://avatars.githubusercontent.com/david7xw",
+    "link": "https://github.com/david7xw",
+    "actions": {
+      "Romanian": 0
+    }
+  },
+  "davidluca611@gmail.com": {
+    "name": "david7xw",
+    "avatar": "https://avatars.githubusercontent.com/david7xw",
+    "link": "https://github.com/david7xw",
+    "actions": {
+      "Romanian": 1
+    }
+  },
+  "bartokk@gmail.com": {
+    "name": "bartokk",
+    "avatar": "https://avatars.githubusercontent.com/bartokk",
+    "link": "https://github.com/bartokk",
+    "actions": {
+      "Italian": 0,
+      "English": 0
+    }
+  },
+  "swyterzone@gmail.com": {
+    "name": "Swyter",
+    "avatar": "https://avatars.githubusercontent.com/swyter",
+    "link": "https://github.com/Swyter",
+    "actions": {
+      "Spanish": 0,
+      "Castellano": 0
+    }
+  },
+  "champinondev@gmail.com": {
+    "name": "Champiñon Traductor",
+    "avatar": "https://avatars.githubusercontent.com/champinondev-lab",
+    "link": "https://github.com/champinondev-lab",
+    "actions": {
+      "English": 0,
+      "Spanish": 0
+    }
   }
 }

@@ -13,6 +13,13 @@ app_process /system/bin com.xayah.dex.SsaidUtil help
 app_process /system/bin com.xayah.dex.NotificationUtil help
 ```
 
+Set `APP_LABEL_LOCALE` to control the locale.
+It accepts `zh-CN` and `zh_CN` and so on; if it is unset, blank, or invalid, it falls back to the Android system locale.
+
+```
+APP_LABEL_LOCALE=zh-CN app_process /system/bin com.xayah.dex.HiddenApiUtil getInstalledPackagesAsUser 0 user label
+```
+
 # Commands
 ```
 CCUtil commands:
@@ -35,13 +42,13 @@ HiddenApiUtil commands:
 
   getInstalledPackagesAsUser USER_ID FILTER_FLAG(user|system|xposed) FORMAT(label|pkgName|flag)
 
-  getRuntimePermissions USER_ID PACKAGE
+  getRuntimePermissions USER_ID PACKAGE PACKAGE PACKAGE ...
 
-  grantRuntimePermission USER_ID PACKAGE PERM_NAME PERM_NAME PERM_NAME ...
+  grantRuntimePermission USER_ID [PACKAGE PERM_NAME PERM_NAME ...] [PACKAGE PERM_NAME ...]
 
-  revokeRuntimePermission USER_ID PACKAGE PERM_NAME PERM_NAME PERM_NAME ...
+  revokeRuntimePermission USER_ID [PACKAGE PERM_NAME PERM_NAME ...] [PACKAGE PERM_NAME ...]
 
-  setOpsMode USER_ID PACKAGE OP MODE OP MODE OP MODE ...
+  setOpsMode USER_ID [PACKAGE OP MODE OP MODE ...] [PACKAGE OP MODE ...]
 
   setDisplayPowerMode MODE(POWER_MODE_OFF: 0, POWER_MODE_NORMAL: 2)
 ```

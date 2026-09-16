@@ -1,24 +1,37 @@
 package com.xayah.databackup.util
 
-import androidx.lifecycle.Lifecycle
-import androidx.navigation.NavBackStackEntry
-import androidx.navigation.NavHostController
+import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavKey
 
 /**
- * If the lifecycle is not resumed it means this NavBackStackEntry already processed a nav event.
- *
- * This is used to de-duplicate navigation events.
+ * Handles navigation events by updating the Navigation 3 back stack.
  */
-private val NavBackStackEntry.isLifecycleResumed get() = this.lifecycle.currentState == Lifecycle.State.RESUMED
+class Navigator(
+    private val backStack: NavBackStack<NavKey>,
+) {
+    fun navigate(route: NavKey) {
+        if (backStack.lastOrNull()?.let { it::class == route::class } != true) {
+            backStack.add(route)
+        }
+    }
 
-fun <T : Any> NavHostController.navigateSafely(route: T) {
-    if (currentBackStackEntry?.isLifecycleResumed == true) {
-        navigate(route) { launchSingleTop = true }
+    fun goBack() {
+        if (backStack.size > 1) {
+            backStack.removeLastOrNull()
+        }
     }
 }
 
-fun NavHostController.popBackStackSafely() {
-    if (currentBackStackEntry?.isLifecycleResumed == true) {
-        popBackStack()
-    }
+/**
+ * Navigate to target route with debounce handled.
+ */
+fun Navigator.navigateSafely(route: NavKey) {
+    navigate(route)
+}
+
+/**
+ * Pop back stack safely.
+ */
+fun Navigator.popBackStackSafely() {
+    goBack()
 }

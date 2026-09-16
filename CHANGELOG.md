@@ -1,5 +1,92 @@
 # Changelog
 
+## [2.0.12](https://github.com/XayahSuSuSu/Android-DataBackup/compare/2.0.11...v2.0.12) (2025-09-20)
+
+
+### gradle
+
+* Version 2.0.12 ([081a48e](https://github.com/XayahSuSuSu/Android-DataBackup/commit/081a48ee790e64899bebd7fc0b20ef328cc0a59b))
+
+
+### Bug Fixes
+
+* [#419](https://github.com/XayahSuSuSu/Android-DataBackup/issues/419) ([230ff1d](https://github.com/XayahSuSuSu/Android-DataBackup/commit/230ff1d855df01b25187db573a65481e85728659))
+* [#423](https://github.com/XayahSuSuSu/Android-DataBackup/issues/423) ([5685845](https://github.com/XayahSuSuSu/Android-DataBackup/commit/568584565d5ad321128e8347d43d64efc0912c47))
+
+## [2.0.11](https://github.com/XayahSuSuSu/Android-DataBackup/compare/2.0.10...v2.0.11) (2025-08-21)
+
+
+### gradle
+
+* Version 2.0.11 ([3dbc48f](https://github.com/XayahSuSuSu/Android-DataBackup/commit/3dbc48f958c743b3831ae86a435d666dd5084e4b))
+
+
+### Bug Fixes
+
+* [#410](https://github.com/XayahSuSuSu/Android-DataBackup/issues/410) ([eb8007e](https://github.com/XayahSuSuSu/Android-DataBackup/commit/eb8007ecb903c06c9dbdda40ea968d390660cee0))
+* **dex:** [NetworkUtil] Restore networks across different APIs ([bee531b](https://github.com/XayahSuSuSu/Android-DataBackup/commit/bee531b7d47e4a9b5fdceec1c442c9df12084407))
+* Incorrect restore state on finish page ([a378dbf](https://github.com/XayahSuSuSu/Android-DataBackup/commit/a378dbfbca1789fdc786875c575d498623852340))
+
+## [2.0.10](https://github.com/XayahSuSuSu/Android-DataBackup/compare/2.0.9...v2.0.10) (2025-08-10)
+
+
+### gradle
+
+* Version 2.0.10 ([c9cf1b9](https://github.com/XayahSuSuSu/Android-DataBackup/commit/c9cf1b99c4b72fe9adbc6ae61719713ea683aa44))
+
+
+### Features
+
+* Change default storage path ([6392d0e](https://github.com/XayahSuSuSu/Android-DataBackup/commit/6392d0ec9af5c7871ed9c7c553f9e1fc97b34568))
+* **dex:** [SsaidUtil] Support multi-target for set and get ([149809d](https://github.com/XayahSuSuSu/Android-DataBackup/commit/149809d922e4df6583492dcb5e26c1954234bfe7))
+* **dex:** Implement NetworkUtil ([1bffa3d](https://github.com/XayahSuSuSu/Android-DataBackup/commit/1bffa3d22bbc49a911d1e92c6541678e14b68c59))
+* Update translators ([89c9e4d](https://github.com/XayahSuSuSu/Android-DataBackup/commit/89c9e4df96e608bf5732c78777aa87e51b80a277))
+
+
+### Bug Fixes
+
+* [SMB] Upload broken config files when reloading ([0305f70](https://github.com/XayahSuSuSu/Android-DataBackup/commit/0305f70221a48fdfdb3b125687a78c9ea2f2b703))
+* **dex:** [HiddenApiUtil] Modern XPosed modules detection ([46789a4](https://github.com/XayahSuSuSu/Android-DataBackup/commit/46789a43f446ab0e9f60427db7ec1c96d95c820b))
+* **dex:** [HiddenApiUtil] Null pointer check ([419017f](https://github.com/XayahSuSuSu/Android-DataBackup/commit/419017f592fe6d8cce16e80d2ed1c9f57d02d9a3))
+* **dex:** [HiddenApiUtil] Remove spaces of all types ([34b36b6](https://github.com/XayahSuSuSu/Android-DataBackup/commit/34b36b60430d09e4c7a395cd35186a60cec92242))
+* **dex:** [SsaidUtil] Crash on A16 ([14be61a](https://github.com/XayahSuSuSu/Android-DataBackup/commit/14be61a111b6fe68d30f06ea73b1a2397172f94b))
+* Lint error ([fd0c855](https://github.com/XayahSuSuSu/Android-DataBackup/commit/fd0c85559c0d19565553a34ddb553536e54437c7))
+
+## [2.0.9](https://github.com/XayahSuSuSu/Android-DataBackup/compare/2.0.8...v2.0.9) (2025-05-27)
+
+
+### gradle
+
+* Version 2.0.9 ([f1fb856](https://github.com/XayahSuSuSu/Android-DataBackup/commit/f1fb8567ef360adeca7e3d2da4281d9863ad56ee))
+
+
+### Bug Fixes
+
+* [#388](https://github.com/XayahSuSuSu/Android-DataBackup/issues/388) ([359d396](https://github.com/XayahSuSuSu/Android-DataBackup/commit/359d3965737fe8493abfb9a363e133985d9abf43))
+
+## [2.0.8](https://github.com/XayahSuSuSu/Android-DataBackup/compare/2.0.7...v2.0.8) (2025-05-25)
+
+
+### gradle
+
+* Version 2.0.8 ([e2c3729](https://github.com/XayahSuSuSu/Android-DataBackup/commit/e2c372903badad2e1904b8e0ff1939ba7c190454))
+
+
+### Features
+
+* allow insecure server connection ([a12873c](https://github.com/XayahSuSuSu/Android-DataBackup/commit/a12873cf0af4609054e2a033f0a10722ea0c59b6))
+* allow insecure server connection for webdav ([cfb4b05](https://github.com/XayahSuSuSu/Android-DataBackup/commit/cfb4b0574cf4af4e2d306254699217f7daf7492d))
+* Update screenshots ([ed0ec2e](https://github.com/XayahSuSuSu/Android-DataBackup/commit/ed0ec2e504a795590d2c6d5dcba177540692dff0))
+* Update translations and translators ([26f1cb7](https://github.com/XayahSuSuSu/Android-DataBackup/commit/26f1cb757db7735896b26b570b3e19044db5149b))
+* Update translators ([31af739](https://github.com/XayahSuSuSu/Android-DataBackup/commit/31af739e30a69e8ce21436128d31008637ef79eb))
+
+
+### Bug Fixes
+
+* [#344](https://github.com/XayahSuSuSu/Android-DataBackup/issues/344) ([5e74a13](https://github.com/XayahSuSuSu/Android-DataBackup/commit/5e74a1354b51f6cee5c629fece798a8b5612ae14))
+* **dex:** [HiddenApiUtil] Remove line breaks for labels ([f87be0c](https://github.com/XayahSuSuSu/Android-DataBackup/commit/f87be0c47b861316fa79220aca0c1de0ed0cc125))
+* **dex:** NotificationUtil crash on HyperOS 2 ([135cfc5](https://github.com/XayahSuSuSu/Android-DataBackup/commit/135cfc5be068dd9d75583cc1cbe8c62188e01b14))
+
 ## [2.0.7](https://github.com/XayahSuSuSu/Android-DataBackup/compare/2.0.6...v2.0.7) (2025-01-12)
 
 
