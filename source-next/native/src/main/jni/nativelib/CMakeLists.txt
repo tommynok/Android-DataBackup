@@ -18,7 +18,10 @@ add_link_options(
 # libnativelib.so
 add_library(nativelib SHARED
         nativelib.cpp
+        consistency.cpp
+        zygisk_guard.cpp
         owner.cpp
+        inode.cpp
         selinux.cpp
 )
 

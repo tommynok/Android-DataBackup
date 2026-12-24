@@ -1,13 +1,16 @@
 use rustic_backend::BackendOptions;
-use rustic_core::repofile::SnapshotFile;
+use rustic_core::repofile::{Node, SnapshotFile};
 use rustic_core::{
     BackupOptions, CheckOptions, ConfigOptions, Credentials, KeyOptions, LocalDestination,
     LsOptions, OpenStatus, Repository, RepositoryBackends, RepositoryOptions, RestoreOptions,
     SnapshotOptions,
 };
+use std::path::{Component, Path};
+use std::sync::Arc;
 
 use crate::Result;
-use crate::mapped_source::{MappedSource, SourceMapping};
+use crate::mapped_source::{MappedSource, SourceLifecycleCallback, SourceMapping};
+use crate::snapshot_backend::SnapshotBackend;
 
 use crate::progress::{AndroidProgressBars, RusticProgressCallback};
 
@@ -49,10 +52,34 @@ pub fn create_snapshot(
     source_paths: &[SourceMapping],
     tags: &[String],
 ) -> Result<String> {
-    create_snapshot_from_repository(
-        open_repository(repository_path, password)?,
+    archive_sources(
+        repository_path,
+        password,
+        None,
         source_paths,
         tags,
+        &[],
+        None,
+    )
+}
+
+/// Backs up the source paths with per-source lifecycle callbacks for guarded roots.
+pub fn create_snapshot_with_lifecycle(
+    repository_path: &str,
+    password: &str,
+    source_paths: &[SourceMapping],
+    tags: &[String],
+    guarded_paths: &[String],
+    lifecycle: Arc<dyn SourceLifecycleCallback>,
+) -> Result<String> {
+    archive_sources(
+        repository_path,
+        password,
+        None,
+        source_paths,
+        tags,
+        guarded_paths,
+        Some(lifecycle),
     )
 }
 
@@ -66,33 +93,86 @@ pub fn create_snapshot_with_progress<C: RusticProgressCallback>(
     tags: &[String],
     callback: C,
 ) -> Result<String> {
-    create_snapshot_from_repository(
-        open_repository_with_progress(repository_path, password, callback)?,
+    archive_sources(
+        repository_path,
+        password,
+        Some(AndroidProgressBars::new(callback)),
         source_paths,
         tags,
+        &[],
+        None,
     )
 }
 
-fn create_snapshot_from_repository(
-    repo: Repository<OpenStatus>,
+/// Backs up the source paths while reporting byte progress and invoking lifecycle callbacks for guarded roots.
+pub fn create_snapshot_with_progress_and_lifecycle<C: RusticProgressCallback>(
+    repository_path: &str,
+    password: &str,
     source_paths: &[SourceMapping],
     tags: &[String],
+    callback: C,
+    guarded_paths: &[String],
+    lifecycle: Arc<dyn SourceLifecycleCallback>,
 ) -> Result<String> {
-    let repo = repo.to_indexed_ids()?;
-    let source = MappedSource::new(source_paths)?;
+    archive_sources(
+        repository_path,
+        password,
+        Some(AndroidProgressBars::new(callback)),
+        source_paths,
+        tags,
+        guarded_paths,
+        Some(lifecycle),
+    )
+}
+
+fn archive_sources(
+    repository_path: &str,
+    password: &str,
+    progress: Option<AndroidProgressBars>,
+    source_paths: &[SourceMapping],
+    tags: &[String],
+    guarded_paths: &[String],
+    lifecycle: Option<Arc<dyn SourceLifecycleCallback>>,
+) -> Result<String> {
+    let source = Arc::new(MappedSource::new_with_lifecycle(
+        source_paths,
+        guarded_paths,
+        lifecycle,
+    )?);
+    let backends = SnapshotBackend::wrap(backends(repository_path)?, source.clone());
+    let options = RepositoryOptions::default();
+    let repo = match progress {
+        Some(progress) => Repository::new_with_progress(&options, &backends, progress)?,
+        None => Repository::new(&options, &backends)?,
+    }
+    .open(&Credentials::password(password))?
+    .to_indexed_ids()?;
     let snapshot_options = tags
         .iter()
         .try_fold(SnapshotOptions::default(), |options, tag| {
             options.add_tags(tag)
         })?;
-    let snapshot = repo.archive(
+    let paths = source.snapshot_paths();
+    // Rustic indexes the first path. All guarded roots may have failed preparation.
+    if paths.is_empty() {
+        let validation = source.validate_before_commit();
+        if let Some(message) = source.take_abort_error() {
+            return Err(message.into());
+        }
+        validation?;
+        return Err("No available Rustic backup sources".into());
+    }
+    let archive_result = repo.archive(
         &BackupOptions::default(),
-        &source,
+        source.as_ref(),
         snapshot_options.to_snapshot()?,
-        &source.snapshot_paths(),
-    )?;
+        &paths,
+    );
+    if let Some(abort_error) = source.take_abort_error() {
+        return Err(abort_error.into());
+    }
 
-    Ok(snapshot.id.to_string())
+    Ok(archive_result?.id.to_hex().to_string())
 }
 
 /// Restores the selected snapshot to the destination path.
@@ -105,18 +185,117 @@ pub fn restore_snapshot(
     snapshot_id: &str,
     destination_path: &str,
 ) -> Result<()> {
+    restore_snapshot_with_options(
+        repository_path,
+        password,
+        snapshot_id,
+        destination_path,
+        &RestoreOptions::default(),
+    )
+}
+
+pub fn restore_snapshot_with_options(
+    repository_path: &str,
+    password: &str,
+    snapshot_id: &str,
+    destination_path: &str,
+    options: &RestoreOptions,
+) -> Result<()> {
     let repo = open_repository(repository_path, password)?.to_indexed()?;
     let node = repo.node_from_snapshot_path(snapshot_id, |_| true)?;
     let ls_options = LsOptions::default();
     let nodes = repo.ls(&node, &ls_options)?;
     let destination = LocalDestination::new(destination_path, true, !node.is_dir())?;
-    let restore_options = RestoreOptions::default();
-    let restore_plan =
-        repo.prepare_restore(&restore_options, nodes.clone(), &destination, false)?;
+    let restore_plan = repo.prepare_restore(options, nodes.clone(), &destination, false)?;
 
-    repo.restore(restore_plan, &restore_options, nodes, &destination)?;
+    repo.restore(restore_plan, options, nodes, &destination)?;
 
     Ok(())
+}
+
+fn validate_external_node(path: &Path, node: &Node) -> Result<()> {
+    if path
+        .components()
+        .any(|part| !matches!(part, Component::Normal(_) | Component::CurDir))
+    {
+        return Err(format!("Invalid external snapshot path: {}", path.display()).into());
+    }
+    if !node.is_dir() && !node.is_file() {
+        return Err(format!("Unsupported external snapshot entry: {}", path.display()).into());
+    }
+    Ok(())
+}
+
+/// Validates that the selected external-data snapshot is a directory containing
+/// only files and directories with relative paths and no parent traversal.
+/// Call before clearing destination contents.
+pub(crate) fn validate_external_snapshot(
+    repository_path: &str,
+    password: &str,
+    snapshot_id: &str,
+) -> Result<()> {
+    let repo = open_repository(repository_path, password)?.to_indexed()?;
+    let node = repo.node_from_snapshot_path(snapshot_id, |_| true)?;
+    if !node.is_dir() {
+        return Err("External snapshot source is not a directory".into());
+    }
+    for entry in repo.ls(&node, &LsOptions::default())? {
+        let (path, node) = entry?;
+        validate_external_node(&path, &node)?;
+    }
+    Ok(())
+}
+
+/// Restores external-data directory contents without importing source ownership,
+/// modes, extended attributes or hardlink relationships.
+/// The caller must validate the snapshot and prepare the destination before calling,
+/// then repair destination metadata even if this function returns an error.
+pub(crate) fn restore_external_snapshot(
+    repository_path: &str,
+    password: &str,
+    snapshot_id: &str,
+    destination_path: &str,
+) -> Result<()> {
+    let repo = open_repository(repository_path, password)?.to_indexed()?;
+    let node = repo.node_from_snapshot_path(snapshot_id, |_| true)?;
+    if !node.is_dir() {
+        return Err("External snapshot source is not a directory".into());
+    }
+    let nodes = repo.ls(&node, &LsOptions::default())?.map(|entry| {
+        entry.map(|(path, mut node)| {
+            // Storage permissions and security attributes belong to the destination device.
+            // Emulated storage cannot represent hardlinks; materialize each file independently.
+            node.meta.mode = None;
+            node.meta.extended_attributes.clear();
+            node.meta.links = 1;
+            (path, node)
+        })
+    });
+    let options = RestoreOptions::default()
+        .no_ownership(true)
+        .verify_existing(true);
+    let destination = LocalDestination::new(destination_path, true, false)?;
+    let plan = repo.prepare_restore(&options, nodes.clone(), &destination, false)?;
+    repo.restore(plan, &options, nodes, &destination)?;
+    Ok(())
+}
+
+/// Reads the original numeric UID of a snapshot directory.
+pub fn read_snapshot_directory_uid(
+    repository_path: &str,
+    password: &str,
+    snapshot_id: &str,
+) -> Result<i32> {
+    let repo = open_repository(repository_path, password)?.to_indexed()?;
+    let node = repo.node_from_snapshot_path(snapshot_id, |_| true)?;
+    if !node.is_dir() {
+        return Err("Snapshot source is not a directory".into());
+    }
+    Ok(node
+        .meta
+        .uid
+        .ok_or("Snapshot directory has no UID")?
+        .try_into()?)
 }
 
 /// Removes exactly one snapshot and returns the remaining metadata.
@@ -174,19 +353,6 @@ fn open_repository(repository_path: &str, password: &str) -> Result<Repository<O
         Repository::new(&RepositoryOptions::default(), &backends(repository_path)?)?
             .open(&Credentials::password(password))?,
     )
-}
-
-fn open_repository_with_progress<C: RusticProgressCallback>(
-    repository_path: &str,
-    password: &str,
-    callback: C,
-) -> Result<Repository<OpenStatus>> {
-    Ok(Repository::new_with_progress(
-        &RepositoryOptions::default(),
-        &backends(repository_path)?,
-        AndroidProgressBars::new(callback),
-    )?
-    .open(&Credentials::password(password))?)
 }
 
 fn backends(repository_path: &str) -> Result<RepositoryBackends> {

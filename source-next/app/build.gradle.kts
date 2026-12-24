@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.kotlin.ksp)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.refine)
+    id("zygisk-guard")
 }
 
 android {
@@ -18,6 +19,10 @@ android {
         versionName = libs.versions.versionName.get()
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    lint {
+        disable += "MissingTranslation"
     }
 
     buildFeatures {
@@ -49,6 +54,7 @@ dependencies {
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     testImplementation(libs.junit)
+    testImplementation(libs.mockito.core)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
@@ -57,7 +63,7 @@ dependencies {
     debugImplementation(libs.androidx.ui.test.manifest)
 
     // Hidden api
-    implementation(project(":hiddenapi"))
+    compileOnly(project(":hiddenapi"))
 
     // Native
     implementation(project(":native"))
@@ -133,6 +139,8 @@ kotlin {
             "-XXLanguage:+PropertyParamAnnotationDefaultTargetMode",
             "-opt-in=com.google.accompanist.permissions.ExperimentalPermissionsApi",
             "-opt-in=androidx.compose.material3.ExperimentalMaterial3ExpressiveApi",
+            "-opt-in=kotlinx.coroutines.FlowPreview",
+            "-opt-in=coil3.annotation.ExperimentalCoilApi",
         )
     }
 }

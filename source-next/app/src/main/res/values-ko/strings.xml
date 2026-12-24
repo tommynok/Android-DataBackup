@@ -548,4 +548,40 @@
     <string name="restore_snapshot">스낸샷 복원</string>
     <string name="restore_snapshot_description">스냅샷 %1$s (%2$s) 복원</string>
     <string name="restore_snapshot_load_failed">스냅샷을 불러올 수 없습니다</string>
+    <string name="restore_session_expired">복원 작업을 더 이상 사용할 수 없습니다. 스냅샷을 다시 선택해 주세요.</string>
+    <string name="restore_cancel_description">지금 복원을 중단하시겠습니까? 복원된 데이터는 유지되지만, 현재 항목은 일부만 복원될 수 있습니다.</string>
+    <string name="restore_process_failed">복원이 비정상적으로 종료되었습니다. 일부 데이터는 이미 복원되었을 수 있습니다.</string>
+    <string name="restore_finished_with_errors">복원 완료 (일부 실패)</string>
+    <string name="restore_result_restored">복원됨</string>
+    <string name="restore_result_skipped">건너뜀</string>
+    <string name="restore_result_not_processed">처리되지 않음</string>
+    <string name="restore_skipped_count">%1$s · %2$d개 건너뜀</string>
+    <string name="restore_result_counts">%1$s · %2$d개 실패 · %3$d개 건너뜀</string>
+    <string name="backup_interrupted">백업 중단됨</string>
+    <string name="backup_partial_failure">일부 백업 항목이 실패했거나 처리되지 않았습니다</string>
+    <string name="backup_start_failed">백업을 시작할 수 없습니다</string>
+    <string name="restore_interrupted">복원 중단됨</string>
+    <string name="restore_background_description">백그라운드에서 복원이 계속 진행됩니다. 진행 상황을 확인하려면 알림을 여세요.</string>
+    <string name="backup_restore_busy">백업 또는 복원 작업이 진행 중이거나 중단되는 중입니다. 다른 작업을 시작하기 전에 작업이 끝날 때까지 기다려 주세요.</string>
+    <string name="view_active_task">현재 작업 보기</string>
+    <string name="detailed_app_data_selection">데이터 옵션 확장</string>
+    <string name="detailed_app_data_selection_summary">목록 내 각 앱의 내장, 외장, 추가 데이터에 대한 옵션을 따로 표시합니다.</string>
+    <string name="backup_zygisk_guard_available_title">앱 실행 차단 사용 가능</string>
+    <string name="backup_zygisk_guard_available_desc">앱이 백업 중에 다시 시작하지 못하도록 막을 수 있습니다.</string>
+    <string name="backup_zygisk_guard_unavailable_title">앱 실행 차단 사용 불가</string>
+    <string name="backup_zygisk_guard_unavailable_desc">앱이 백업 중에 다시 시작할 수 있습니다.</string>
+    <string name="backup_affected_apps">영향받는 앱</string>
+    <string name="copy_full_snapshot_id">전체 ID 복사</string>
+    <string name="backup_archive_dirty_data">확인되지 않은 아카이브는 버려졌습니다. 영향받는 앱을 닫고 다시 시도하세요.</string>
+    <string name="backup_rustic_dirty_data">데이터 검증에 실패한 앱은 이번 백업에서 제외되었습니다. 해당 앱을 닫고 다시 시도하세요.</string>
+    <string name="zygisk_guard_module_name" tools:ignore="UnusedResources">%1$s Zygisk Guard</string>
+    <string name="zygisk_guard_module_description" tools:ignore="UnusedResources">앱이 백업이나 복원 시 다시 시작하지 않도록 잠시 막습니다. Zygisk가 필요합니다.</string>
+    <string name="zygisk_guard_module_unsupported_android" tools:ignore="UnusedResources">Android 7.0 이상이 필요합니다.</string>
+    <string name="zygisk_guard_module_unsupported_arch" tools:ignore="UnusedResources">미지원 기기 아키텍처</string>
+    <string name="zygisk_guard_module_missing_libraries" tools:ignore="UnusedResources">불완전한 패키지: Zygisk 모듈 파일이 누락되었습니다.</string>
+    <string name="zygisk_guard_module_update_failed" tools:ignore="UnusedResources">모듈 메타데이터(module.prop)를 변경하지 못했습니다.</string>
+    <string name="zygisk_guard_module_enable_zygisk" tools:ignore="UnusedResources">기기를 다시 시작하기 전 Zygisk(또는 호환 Zygisk 모듈)이 켜져 있는지 확인하세요.</string>
+    <string name="zygisk_guard_module_session_locks" tools:ignore="UnusedResources">실행 차단은 백업 또는 복원 중에만 활성화되며 설치를 마치거나 다시 시작한 후에는 자동으로 꺼집니다.</string>
+    <string name="backup_saving_snapshot">스냅샷 저장 중…</string>
+    <string name="backup_retrying">백업 다시 시도 중…</string>
 </resources>

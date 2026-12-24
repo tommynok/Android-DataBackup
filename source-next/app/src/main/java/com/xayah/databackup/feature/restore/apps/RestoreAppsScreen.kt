@@ -7,6 +7,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -17,25 +18,30 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xayah.databackup.R
-import com.xayah.databackup.data.restore.toAppOptions
-import com.xayah.databackup.data.rustic.RusticSourceCategory
+import com.xayah.databackup.entity.backup.BackupSourceCategory
+import com.xayah.databackup.entity.restore.toAppOptions
 import com.xayah.databackup.feature.restore.component.RestoreListScaffold
 import com.xayah.databackup.ui.component.selection.AppFilterSheetContent
 import com.xayah.databackup.ui.component.selection.AppFilterUserOption
 import com.xayah.databackup.ui.component.selection.AppListItem
 import com.xayah.databackup.ui.component.selection.AppSelectionMenu
 import com.xayah.databackup.util.DefStorageSize
+import com.xayah.databackup.util.DetailedAppDataSelection
 import com.xayah.databackup.util.Navigator
 import com.xayah.databackup.util.popBackStackSafely
+import com.xayah.databackup.util.readBoolean
 
 @Composable
 fun RestoreAppsScreen(navigator: Navigator, viewModel: AppsViewModel) {
     val context = LocalContext.current
+    val isDetailedSelectionEnabled by remember(context) { context.readBoolean(DetailedAppDataSelection) }
+        .collectAsStateWithLifecycle(initialValue = DetailedAppDataSelection.second)
     val state by viewModel.state.collectAsStateWithLifecycle()
     val apps by viewModel.items.collectAsStateWithLifecycle()
     val search by viewModel.searchText.collectAsStateWithLifecycle()
     val selectedBytes by viewModel.selectedBytes.collectAsStateWithLifecycle()
     var showFilters by rememberSaveable { mutableStateOf(false) }
+    val data = remember { setOf(BackupSourceCategory.InternalData, BackupSourceCategory.ExternalData, BackupSourceCategory.AdditionalData) }
     RestoreListScaffold(
         title = stringResource(R.string.select_apps),
         items = apps,
@@ -53,12 +59,12 @@ fun RestoreAppsScreen(navigator: Navigator, viewModel: AppsViewModel) {
             IconButton(onClick = { showFilters = true }) {
                 Icon(ImageVector.vectorResource(R.drawable.ic_funnel), stringResource(R.string.filters))
             }
-            val apk = setOf(RusticSourceCategory.Apk)
-            val internal = setOf(RusticSourceCategory.InternalData)
-            val external = setOf(RusticSourceCategory.ExternalData)
-            val additional = setOf(RusticSourceCategory.AdditionalData)
-            val data = internal + external + additional
+            val apk = setOf(BackupSourceCategory.Apk)
+            val internal = setOf(BackupSourceCategory.InternalData)
+            val external = setOf(BackupSourceCategory.ExternalData)
+            val additional = setOf(BackupSourceCategory.AdditionalData)
             AppSelectionMenu(
+                isDetailedSelectionEnabled = isDetailedSelectionEnabled,
                 apkAllSelected = viewModel.getAllPartsSelected(apk),
                 dataAllSelected = viewModel.getAllPartsSelected(data),
                 intDataAllSelected = viewModel.getAllPartsSelected(internal),
@@ -76,6 +82,8 @@ fun RestoreAppsScreen(navigator: Navigator, viewModel: AppsViewModel) {
         val availableParts = state.inventory?.availableAppParts?.get(item.key).orEmpty()
         AppListItem(
             modifier = modifier, context = context, app = item.value,
+            isDetailedSelectionEnabled = isDetailedSelectionEnabled,
+            onSelectData = { viewModel.selectAppData(item.key, data, it) },
             availableOptions = availableParts.toAppOptions(),
             selectionState = when {
                 parts.isEmpty() -> ToggleableState.Off
@@ -83,10 +91,10 @@ fun RestoreAppsScreen(navigator: Navigator, viewModel: AppsViewModel) {
                 else -> ToggleableState.Indeterminate
             },
             onSelectAll = { viewModel.selectItem(item.key, parts != availableParts) },
-            onSelectApk = { viewModel.selectAppPart(item.key, RusticSourceCategory.Apk, it) },
-            onSelectInternalData = { viewModel.selectAppPart(item.key, RusticSourceCategory.InternalData, it) },
-            onSelectExternalData = { viewModel.selectAppPart(item.key, RusticSourceCategory.ExternalData, it) },
-            onSelectAdditionalData = { viewModel.selectAppPart(item.key, RusticSourceCategory.AdditionalData, it) },
+            onSelectApk = { viewModel.selectAppPart(item.key, BackupSourceCategory.Apk, it) },
+            onSelectInternalData = { viewModel.selectAppPart(item.key, BackupSourceCategory.InternalData, it) },
+            onSelectExternalData = { viewModel.selectAppPart(item.key, BackupSourceCategory.ExternalData, it) },
+            onSelectAdditionalData = { viewModel.selectAppPart(item.key, BackupSourceCategory.AdditionalData, it) },
         )
     }
     if (showFilters) {

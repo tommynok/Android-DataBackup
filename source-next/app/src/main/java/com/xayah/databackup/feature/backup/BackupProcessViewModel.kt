@@ -1,199 +1,148 @@
 package com.xayah.databackup.feature.backup
 
 import androidx.lifecycle.viewModelScope
-import arrow.optics.copy
-import arrow.optics.optics
+import com.xayah.databackup.App
 import com.xayah.databackup.data.BackupProcessRepository
-import com.xayah.databackup.data.ProcessAppItem
-import com.xayah.databackup.data.ProcessItem
-import com.xayah.databackup.data.STATUS_CANCEL
-import com.xayah.databackup.data.isFailedStatus
+import com.xayah.databackup.entity.BackupBackendType
+import com.xayah.databackup.entity.backup.BackupCategory
+import com.xayah.databackup.entity.backup.BackupOutcome
+import com.xayah.databackup.entity.backup.BackupSourceCategory
+import com.xayah.databackup.entity.backup.BackupStage
+import com.xayah.databackup.entity.backup.BackupState
+import com.xayah.databackup.entity.backup.BackupStatus
+import com.xayah.databackup.entity.backup.STATUS_DIRTY_DATA
+import com.xayah.databackup.entity.backup.calculateCategoryProgress
+import com.xayah.databackup.entity.backup.calculateOverallProgressPercent
+import com.xayah.databackup.entity.backup.calculateProgress
+import com.xayah.databackup.service.BackupService
 import com.xayah.databackup.util.BaseViewModel
-import com.xayah.databackup.util.combine
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
-enum class BackupProcessStatus {
-    Processing,
-    Canceling,
-    Canceled,
-    Finished,
-}
+internal data class BackupCurrentApp(
+    val packageName: String,
+    val userId: Int,
+    val label: String,
+    val currentPart: BackupSourceCategory?,
+    val progress: Float,
+)
 
-@optics
-data class BackupProcessUiState(
-    val isLoaded: Boolean = false,
-    val status: BackupProcessStatus = BackupProcessStatus.Processing,
+internal data class BackupProcessItem(
+    val category: BackupCategory,
+    val totalCount: Int,
+    val completedCount: Int,
+    val outcome: BackupOutcome,
+    val progress: Float,
+    val currentApp: BackupCurrentApp? = null,
+)
+
+internal data class DirtyAppData(
+    val label: String,
+    val userId: Int,
+    val categories: List<BackupSourceCategory>,
+    val packageName: String = "",
+)
+
+internal data class BackupProcessUiState(
+    val backendType: BackupBackendType,
+    val status: BackupStatus,
+    val overallProgress: String,
+    val items: List<BackupProcessItem>,
+    val isZygiskGuardAvailable: Boolean? = null,
+    val dirtyApps: List<DirtyAppData> = emptyList(),
+    val snapshotId: String = "",
+    val speed: Long = 0L,
+    val isCommitting: Boolean = false,
+    val isRetrying: Boolean = false,
 ) {
-    companion object
-
-    val isProcessing: Boolean = status == BackupProcessStatus.Processing
-    val isCanceling: Boolean = status == BackupProcessStatus.Canceling
-    val isCanceled: Boolean = status == BackupProcessStatus.Canceled
-    val canBeCanceled: Boolean = isLoaded && status == BackupProcessStatus.Processing
+    val isProcessing: Boolean get() = status == BackupStatus.Pending || status == BackupStatus.Running
+    val isCanceling: Boolean get() = status == BackupStatus.Canceling
+    val isTerminal: Boolean get() = !isProcessing && !isCanceling
+    val canCancel: Boolean get() = backendType == BackupBackendType.Archive && status == BackupStatus.Running
+    val isBackEnabled: Boolean
+        get() = isTerminal || canCancel || (backendType == BackupBackendType.Rustic && isProcessing)
 }
 
-open class BackupProcessViewModel(private val backupProcessRepo: BackupProcessRepository) : BaseViewModel() {
-    private val _uiState: MutableStateFlow<BackupProcessUiState> = MutableStateFlow(BackupProcessUiState())
-    val uiState: StateFlow<BackupProcessUiState> = _uiState.asStateFlow()
-
-    val appsItem: StateFlow<ProcessItem> = backupProcessRepo.getAppsItem().asStateFlow()
-    val allProcessedAppItems = backupProcessRepo.getProcessAppItems().asStateFlow()
-    val failedProcessedAppItems: StateFlow<List<ProcessAppItem>> = allProcessedAppItems
-        .map { appItems -> appItems.filter { getAppProcessCategory(it) == AppProcessCategory.Failed } }
-        .stateIn(
-            scope = viewModelScope,
-            initialValue = listOf(),
-            started = SharingStarted.WhileSubscribed(5_000),
-        )
-    val canceledProcessedAppItems: StateFlow<List<ProcessAppItem>> = allProcessedAppItems
-        .map { appItems -> appItems.filter { getAppProcessCategory(it) == AppProcessCategory.Canceled } }
-        .stateIn(
-            scope = viewModelScope,
-            initialValue = listOf(),
-            started = SharingStarted.WhileSubscribed(5_000),
-        )
-    val succeededProcessedAppItems: StateFlow<List<ProcessAppItem>> = allProcessedAppItems
-        .map { appItems -> appItems.filter { getAppProcessCategory(it) == AppProcessCategory.Succeeded } }
-        .stateIn(
-            scope = viewModelScope,
-            initialValue = listOf(),
-            started = SharingStarted.WhileSubscribed(5_000),
-        )
-
-    val filesItem: StateFlow<ProcessItem> = backupProcessRepo.getFilesItem().asStateFlow()
-    val networksItem: StateFlow<ProcessItem> = backupProcessRepo.getNetworksItem().asStateFlow()
-    val contactsItem: StateFlow<ProcessItem> = backupProcessRepo.getContactsItem().asStateFlow()
-    val callLogsItem: StateFlow<ProcessItem> = backupProcessRepo.getCallLogsItem().asStateFlow()
-    val messagesItem: StateFlow<ProcessItem> = backupProcessRepo.getMessagesItem().asStateFlow()
-
-    val overallProgress: StateFlow<String> = combine(
-        appsItem,
-        filesItem,
-        networksItem,
-        contactsItem,
-        callLogsItem,
-        messagesItem,
-    ) { appsItem, filesItem, networksItem, contactsItem, callLogsItem, messagesItem ->
-        var currentIndex = 0
-        var totalCount = 0
-        if (appsItem.isSelected) {
-            currentIndex += appsItem.currentIndex
-            totalCount += appsItem.totalCount
-        }
-        if (filesItem.isSelected) {
-            currentIndex += filesItem.currentIndex
-            totalCount += filesItem.totalCount
-        }
-        if (networksItem.isSelected) {
-            currentIndex += networksItem.currentIndex
-            totalCount += networksItem.totalCount
-        }
-        if (contactsItem.isSelected) {
-            currentIndex += contactsItem.currentIndex
-            totalCount += contactsItem.totalCount
-        }
-        if (callLogsItem.isSelected) {
-            currentIndex += callLogsItem.currentIndex
-            totalCount += callLogsItem.totalCount
-        }
-        if (messagesItem.isSelected) {
-            currentIndex += messagesItem.currentIndex
-            totalCount += messagesItem.totalCount
-        }
-        if (totalCount != 0) {
-            ((currentIndex.toFloat() / totalCount) * 100).roundToInt().toString()
-        } else {
-            0.toString()
-        }
-    }.stateIn(
-        scope = viewModelScope,
-        initialValue = "0",
-        started = SharingStarted.WhileSubscribed(5_000),
-    )
-
-    fun updateUiState(onUpdate: BackupProcessUiState.() -> BackupProcessUiState) {
-        _uiState.update {
-            it.onUpdate()
-        }
-    }
+internal class BackupProcessViewModel(private val mProcessRepo: BackupProcessRepository, private val mTaskId: String) : BaseViewModel() {
+    private val mState = mProcessRepo.getState(mTaskId)
+    val uiState: StateFlow<BackupProcessUiState> = mState.map { it.toBackupProcessUiState() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), mState.value.toBackupProcessUiState())
 
     fun cancel() {
-        if (uiState.value.canBeCanceled.not()) return
-        updateUiState {
-            copy {
-                BackupProcessUiState.status set BackupProcessStatus.Canceling
-            }
-        }
-        viewModelScope.launch(Dispatchers.Default) {
-            backupProcessRepo.cancel()
+        // Read the task directly: a dialog or a stopped collector can outlive the displayed running state.
+        val state = mState.value
+        if (state.backendType == BackupBackendType.Archive && state.status == BackupStatus.Running) {
+            BackupService.cancel(App.application, mTaskId)
         }
     }
+}
 
-    fun loadProcessItems() {
-        withLock(Dispatchers.Default) {
-            if (uiState.value.isLoaded.not()) {
-                updateUiState {
-                    copy {
-                        BackupProcessUiState.isLoaded set true
-                        BackupProcessUiState.status set BackupProcessStatus.Processing
-                    }
+internal fun BackupState.toBackupProcessUiState(): BackupProcessUiState {
+    val appsCategory = categoryProgress.firstOrNull { it.category == BackupCategory.Apps }
+    val isBackingUpApps = status == BackupStatus.Running && appsCategory?.outcome == BackupOutcome.Running
+    val read = snapshotRead?.takeIf { isBackingUpApps }
+    val activeApp = when {
+        isBackingUpApps.not() -> null
+        backendType == BackupBackendType.Archive -> appsProgress.getOrNull(currentAppIndex) ?: appsProgress.firstOrNull()
+        read?.appKey != null -> appsProgress.firstOrNull { it.key == read.appKey }
+        else -> null
+    }
+    val runningPart = activeApp?.parts?.firstOrNull { it.outcome == BackupOutcome.Running }
+    val currentApp = activeApp?.let { app ->
+        val currentPart = read?.category
+            ?: runningPart?.category
+            ?: app.parts.lastOrNull { it.outcome != BackupOutcome.Pending && it.outcome != BackupOutcome.Unprocessed }?.category
+            ?: app.parts.firstOrNull()?.category
+        BackupCurrentApp(
+            packageName = app.packageName,
+            userId = app.userId,
+            label = app.label,
+            currentPart = currentPart,
+            progress = read?.appProgress ?: app.calculateProgress(),
+        )
+    }
+    return BackupProcessUiState(
+        backendType = backendType,
+        status = status,
+        overallProgress = calculateOverallProgressPercent().toString(),
+        isZygiskGuardAvailable = isZygiskGuardAvailable,
+        snapshotId = result.snapshotId,
+        speed = when {
+            status != BackupStatus.Running || read?.isCommitting == true -> 0L
+            else -> runningPart?.speed ?: speed
+        },
+        isCommitting = read?.isCommitting == true && result.snapshotId.isEmpty(),
+        isRetrying = stage == BackupStage.RetrySnapshot && status == BackupStatus.Running,
+        dirtyApps = if (isActive) {
+            emptyList()
+        } else {
+            appsProgress.mapNotNull { app ->
+                val categories = app.parts.filter { it.exitCode == STATUS_DIRTY_DATA }.map { it.category }.distinct()
+                if (categories.isEmpty()) {
+                    null
+                } else {
+                    DirtyAppData(
+                        label = app.label.ifBlank { app.packageName },
+                        userId = app.userId,
+                        categories = categories,
+                        packageName = app.packageName,
+                    )
                 }
-                backupProcessRepo.onStart()
-                updateUiState {
-                    copy {
-                        BackupProcessUiState.status set if (status == BackupProcessStatus.Canceling) {
-                            BackupProcessStatus.Canceled
-                        } else {
-                            BackupProcessStatus.Finished
-                        }
-                    }
-                }
             }
-        }
-    }
-}
-
-private enum class AppProcessCategory {
-    Failed,
-    Canceled,
-    Succeeded,
-}
-
-private fun isAppFailed(appItem: ProcessAppItem): Boolean {
-    return listOf(
-        appItem.apkItem.details,
-        appItem.intDataItem.details,
-        appItem.extDataItem.details,
-        appItem.addlDataItem.details,
-    ).any { detailList ->
-        detailList.any { isFailedStatus(it.status) }
-    }
-}
-
-private fun isAppCanceled(appItem: ProcessAppItem): Boolean {
-    return listOf(
-        appItem.apkItem.details,
-        appItem.intDataItem.details,
-        appItem.extDataItem.details,
-        appItem.addlDataItem.details,
-    ).any { detailList ->
-        detailList.any { it.status == STATUS_CANCEL }
-    }
-}
-
-private fun getAppProcessCategory(appItem: ProcessAppItem): AppProcessCategory {
-    return when {
-        isAppFailed(appItem) -> AppProcessCategory.Failed
-        isAppCanceled(appItem) -> AppProcessCategory.Canceled
-        else -> AppProcessCategory.Succeeded
-    }
+        },
+        items = categoryProgress.filter { it.isSelected && it.totalCount > 0 }.map { item ->
+            // Keep the original selection as denominator, including apps excluded on retry.
+            val appRead = read?.takeIf { item.category == BackupCategory.Apps }
+            BackupProcessItem(
+                category = item.category,
+                totalCount = item.totalCount,
+                completedCount = appRead?.readCount ?: item.completedCount,
+                outcome = item.outcome,
+                progress = if (appRead == null) calculateCategoryProgress(item) else appRead.readCount.toFloat() / item.totalCount,
+                currentApp = currentApp.takeIf { item.category == BackupCategory.Apps },
+            )
+        },
+    )
 }

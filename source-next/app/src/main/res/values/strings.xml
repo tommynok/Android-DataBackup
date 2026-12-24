@@ -563,4 +563,42 @@
     <string name="restore_snapshot">Restore snapshot</string>
     <string name="restore_snapshot_description">Restore snapshot %1$s (%2$s)</string>
     <string name="restore_snapshot_load_failed">Could not load snapshot</string>
+    <string name="restore_session_expired">Restore task is no longer available. Select the snapshot again.</string>
+    <string name="restore_cancel_description">Stop restoring now? Restored data will be kept. The current item may be only partially restored.</string>
+    <string name="restore_process_failed">Restore stopped unexpectedly. Some data may already have been restored.</string>
+    <string name="restore_finished_with_errors">Restore finished with failures</string>
+    <string name="restore_result_restored">Restored</string>
+    <string name="restore_result_skipped">Skipped</string>
+    <string name="restore_result_not_processed">Not processed</string>
+    <string name="restore_skipped_count">%1$s · %2$d skipped</string>
+    <string name="restore_result_counts">%1$s · %2$d failed · %3$d skipped</string>
+    <string name="backup_interrupted">Backup interrupted</string>
+    <string name="backup_partial_failure">Some backup items failed or were not processed</string>
+    <string name="backup_start_failed">Could not start backup</string>
+    <string name="restore_interrupted">Restore interrupted</string>
+    <string name="restore_background_description">Restoration will continue in the background. Open the notification to return to its progress.</string>
+    <string name="backup_restore_busy">A backup or restore is running or stopping. Wait for it to finish before starting another task.</string>
+    <string name="view_active_task">View current task</string>
+    <string name="detailed_app_data_selection">Extended data options</string>
+    <string name="detailed_app_data_selection_summary">Show separate options for internal, external, and additional data for each app in the list.</string>
+    <string name="backup_zygisk_guard_available_title">App launch blocking available</string>
+    <string name="backup_zygisk_guard_available_desc">Apps can be prevented from restarting during backup.</string>
+    <string name="backup_zygisk_guard_unavailable_title">App launch blocking unavailable</string>
+    <string name="backup_zygisk_guard_unavailable_desc">Apps may restart during backup.</string>
+    <string name="backup_affected_apps">Affected apps</string>
+    <string name="copy_full_snapshot_id">Copy full ID</string>
+    <string name="backup_archive_dirty_data">Unverified archives were discarded. Close the affected apps and retry.</string>
+    <string name="backup_rustic_dirty_data">Apps that failed data verification were excluded from this backup. Close them and try again.</string>
+
+    <!-- Used by the standalone Zygisk Guard installer. %1$s is the localized app name. -->
+    <string name="zygisk_guard_module_name" tools:ignore="UnusedResources">%1$s Zygisk Guard</string>
+    <string name="zygisk_guard_module_description" tools:ignore="UnusedResources">Temporarily prevents apps from restarting during backup or restore. Requires Zygisk.</string>
+    <string name="zygisk_guard_module_unsupported_android" tools:ignore="UnusedResources">Android 7.0 or later is required.</string>
+    <string name="zygisk_guard_module_unsupported_arch" tools:ignore="UnusedResources">Unsupported device architecture</string>
+    <string name="zygisk_guard_module_missing_libraries" tools:ignore="UnusedResources">Incomplete package: missing Zygisk module files.</string>
+    <string name="zygisk_guard_module_update_failed" tools:ignore="UnusedResources">Failed to update module metadata (module.prop).</string>
+    <string name="zygisk_guard_module_enable_zygisk" tools:ignore="UnusedResources">Make sure Zygisk (or a compatible Zygisk module) is enabled before rebooting.</string>
+    <string name="zygisk_guard_module_session_locks" tools:ignore="UnusedResources">Launch blocking is only active during backup or restore and clears automatically when finished or after a reboot.</string>
+    <string name="backup_saving_snapshot">Saving snapshot…</string>
+    <string name="backup_retrying">Retrying backup…</string>
 </resources>

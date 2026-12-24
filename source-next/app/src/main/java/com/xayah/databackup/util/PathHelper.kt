@@ -8,15 +8,30 @@ import java.io.File
 
 @SuppressLint("SdCardPath")
 object PathHelper {
-    const val CACHE_SUBDIR_FIFO = "fifo"
+    const val APP_USER_SEPARATOR = '@'
+    const val APP_USER_PREFIX = "u"
+
+    const val CACHE_SUBDIR_APK_SOURCE = "apk-source"
     const val CACHE_SUBDIR_RESTORE_APK = "restore-apk"
+    const val CACHE_SUBDIR_RESTORE_MESSAGES = "restore-messages"
     private const val CACHE_SUBDIR_RUSTIC = "rustic"
 
     const val TMP_PARCEL_PREFIX = "databackup-parcel-"
     const val TMP_FIFO_PREFIX = "databackup-fifo-"
+    const val TMP_STDERR_PREFIX = "databackup-stderr-"
     const val TMP_SUFFIX = ".tmp"
 
-    const val DEFAULT_BACKUP_PATH = "/storage/emulated/0/DataBackup"
+    const val EXTERNAL_DATA_DIR_NAME = "data"
+    const val EXTERNAL_OBB_DIR_NAME = "obb"
+    const val EXTERNAL_MEDIA_DIR_NAME = "media"
+
+    const val EMULATED_STORAGE_ROOT = "/storage/emulated"
+    const val BACKING_STORAGE_ROOT = "/data/media"
+    const val LEGACY_APP_DATA_ROOT = "/data/data"
+    private const val USER_DATA_ROOT = "/data/user"
+    const val USER_ZERO_DATA_ROOT = "$USER_DATA_ROOT/0"
+
+    const val DEFAULT_BACKUP_PATH = "$EMULATED_STORAGE_ROOT/0/DataBackup"
 
     private const val SUBDIR_BACKUPS = "backups"
     private const val SUBDIR_APPS = "apps"
@@ -28,9 +43,9 @@ object PathHelper {
     private const val SUBDIR_CONTACTS = "contacts"
     private const val SUBDIR_CALL_LOGS = "call_logs"
     private const val SUBDIR_MESSAGES = "messages"
-    private const val SUBDIR_APP_PARTS = "app_parts"
     private const val SUBDIR_REPO = "repo"
 
+    const val APK_FILE_SUFFIX = ".apk"
     private const val CONFIG_FILE_SUFFIX = ".config"
 
     private const val APK_FILE_NAME = "apk.tar.zst"
@@ -63,22 +78,33 @@ object PathHelper {
         return path.substring(path.lastIndexOf('/') + 1)
     }
 
-    fun getAppUserDir(userId: Int, packageName: String): String = "/data/user/$userId/$packageName"
+    fun getAppUserDir(userId: Int, packageName: String): String = "$USER_DATA_ROOT/$userId/$packageName"
     fun getAppUserDeDir(userId: Int, packageName: String): String = "/data/user_de/$userId/$packageName"
-    fun getAppDataDir(userId: Int, packageName: String): String = "/data/media/${userId}/Android/data/$packageName"
-    fun getAppObbDir(userId: Int, packageName: String): String = "/data/media/${userId}/Android/obb/$packageName"
-    fun getAppMediaDir(userId: Int, packageName: String): String = "/data/media/${userId}/Android/media/$packageName"
+    fun getAppDataDir(userId: Int, packageName: String): String = "$BACKING_STORAGE_ROOT/$userId/Android/$EXTERNAL_DATA_DIR_NAME/$packageName"
+    fun getAppObbDir(userId: Int, packageName: String): String = "$BACKING_STORAGE_ROOT/$userId/Android/$EXTERNAL_OBB_DIR_NAME/$packageName"
+    fun getAppMediaDir(userId: Int, packageName: String): String = "$BACKING_STORAGE_ROOT/$userId/Android/$EXTERNAL_MEDIA_DIR_NAME/$packageName"
 
     fun getBackupConfigFile(parent: String): String = "$parent/$CONFIG_FILE_SUFFIX"
-    fun getBackupAppsApkDir(parent: String, packageName: String): String = "$parent/$SUBDIR_APPS/$packageName/$SUBDIR_APK"
-    fun getBackupAppsIntDataDir(parent: String, packageName: String): String = "$parent/$SUBDIR_APPS/$packageName/$SUBDIR_INT_DATA"
-    fun getBackupAppsExtDataDir(parent: String, packageName: String): String = "$parent/$SUBDIR_APPS/$packageName/$SUBDIR_EXT_DATA"
-    fun getBackupAppsAddlDataDir(parent: String, packageName: String): String = "$parent/$SUBDIR_APPS/$packageName/$SUBDIR_ADDL_DATA"
-    fun getBackupNetworksDir(parent: String): String = "$parent/$SUBDIR_NETWORKS"
-    fun getBackupContactsDir(parent: String): String = "$parent/$SUBDIR_CONTACTS"
-    fun getBackupCallLogsDir(parent: String): String = "$parent/$SUBDIR_CALL_LOGS"
-    fun getBackupMessagesDir(parent: String): String = "$parent/$SUBDIR_MESSAGES"
-    fun getBackupAppPartsDir(parent: String): String = "$parent/$SUBDIR_APP_PARTS"
+    fun getBackupAppsDir(parent: String): String = "$parent/$SUBDIR_APPS"
+
+    private fun getBackupAppDir(parent: String, packageName: String, userId: Int): String {
+        require(userId >= 0) { "Invalid archive user" }
+        val directoryName = "$packageName${APP_USER_SEPARATOR}${APP_USER_PREFIX}$userId"
+        return "${getBackupAppsDir(parent)}/$directoryName"
+    }
+
+    fun getBackupAppsApkDir(parent: String, packageName: String, userId: Int): String =
+        "${getBackupAppDir(parent, packageName, userId)}/$SUBDIR_APK"
+
+    fun getBackupAppsIntDataDir(parent: String, packageName: String, userId: Int): String =
+        "${getBackupAppDir(parent, packageName, userId)}/$SUBDIR_INT_DATA"
+
+    fun getBackupAppsExtDataDir(parent: String, packageName: String, userId: Int): String =
+        "${getBackupAppDir(parent, packageName, userId)}/$SUBDIR_EXT_DATA"
+
+    fun getBackupAppsAddlDataDir(parent: String, packageName: String, userId: Int): String =
+        "${getBackupAppDir(parent, packageName, userId)}/$SUBDIR_ADDL_DATA"
+
     fun getBackupRepoDir(parent: String): String = "$parent/$SUBDIR_REPO"
 
     /**
@@ -91,23 +117,26 @@ object PathHelper {
     fun getRusticStagingDir(configUuid: String, createdAt: Long): String =
         "${getCacheDir(CACHE_SUBDIR_RUSTIC).path}/$configUuid/$createdAt"
 
-    fun getBackupAppsApkFilePath(parent: String, packageName: String): String =
-        "${getBackupAppsApkDir(parent, packageName)}/$APK_FILE_NAME"
+    fun getBackupAppsApkFilePath(parent: String, packageName: String, userId: Int): String =
+        "${getBackupAppsApkDir(parent, packageName, userId)}/$APK_FILE_NAME"
 
-    fun getBackupAppsUserFilePath(parent: String, packageName: String): String =
-        "${getBackupAppsIntDataDir(parent, packageName)}/$USER_FILE_NAME"
+    fun getBackupAppsUserFilePath(parent: String, packageName: String, userId: Int): String =
+        "${getBackupAppsIntDataDir(parent, packageName, userId)}/$USER_FILE_NAME"
 
-    fun getBackupAppsUserDeFilePath(parent: String, packageName: String): String =
-        "${getBackupAppsIntDataDir(parent, packageName)}/$USER_DE_FILE_NAME"
+    fun getBackupAppsUserDeFilePath(parent: String, packageName: String, userId: Int): String =
+        "${getBackupAppsIntDataDir(parent, packageName, userId)}/$USER_DE_FILE_NAME"
 
-    fun getBackupAppsDataFilePath(parent: String, packageName: String): String =
-        "${getBackupAppsExtDataDir(parent, packageName)}/$DATA_FILE_NAME"
+    fun getBackupAppsDataFilePath(parent: String, packageName: String, userId: Int): String =
+        "${getBackupAppsExtDataDir(parent, packageName, userId)}/$DATA_FILE_NAME"
 
-    fun getBackupAppsObbFilePath(parent: String, packageName: String): String =
-        "${getBackupAppsAddlDataDir(parent, packageName)}/$OBB_FILE_NAME"
+    fun getBackupAppsObbFilePath(parent: String, packageName: String, userId: Int): String =
+        "${getBackupAppsAddlDataDir(parent, packageName, userId)}/$OBB_FILE_NAME"
 
-    fun getBackupAppsMediaFilePath(parent: String, packageName: String): String =
-        "${getBackupAppsAddlDataDir(parent, packageName)}/$MEDIA_FILE_NAME"
+    fun getBackupAppsMediaFilePath(parent: String, packageName: String, userId: Int): String =
+        "${getBackupAppsAddlDataDir(parent, packageName, userId)}/$MEDIA_FILE_NAME"
+
+    fun getPendingArchivePath(outputPath: String, attemptId: String): String =
+        "$outputPath.$attemptId$TMP_SUFFIX"
 
     fun getBackupNetworksConfigFileRelativePath(): String = "$SUBDIR_NETWORKS/$NETWORKS_FILE_NAME"
     fun getBackupContactsConfigFileRelativePath(): String = "$SUBDIR_CONTACTS/$CONTACTS_FILE_NAME"
@@ -119,21 +148,6 @@ object PathHelper {
     fun getRusticSnapshotMetadataFilePath(relativePath: String): String = "$RUSTIC_SNAPSHOT_METADATA_DIR/$relativePath"
 
     fun getRusticSnapshotsCacheFile(parent: String): String = "$parent/$RUSTIC_SNAPSHOTS_CACHE_FILE_NAME"
-
-    fun getBackupNetworksConfigFilePath(parent: String): String =
-        "$parent/${getBackupNetworksConfigFileRelativePath()}"
-
-    fun getBackupContactsConfigFilePath(parent: String): String =
-        "$parent/${getBackupContactsConfigFileRelativePath()}"
-
-    fun getBackupCallLogsConfigFilePath(parent: String): String =
-        "$parent/${getBackupCallLogsConfigFileRelativePath()}"
-
-    fun getBackupMessagesSmsConfigFilePath(parent: String): String =
-        "$parent/${getBackupMessagesSmsConfigFileRelativePath()}"
-
-    fun getBackupMessagesMmsConfigFilePath(parent: String): String =
-        "$parent/${getBackupMessagesMmsConfigFileRelativePath()}"
 
     fun getBackupPath(): Flow<String> = App.application.readString(BackupPath)
     fun getBackupPathBackups(): Flow<String> = getBackupPath().map { "${it.trimEnd('/')}/$SUBDIR_BACKUPS" }

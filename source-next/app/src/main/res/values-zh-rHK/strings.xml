@@ -548,4 +548,42 @@
     <string name="restore_snapshot">恢復快照</string>
     <string name="restore_snapshot_description">恢復快照 %1$s（%2$s）</string>
     <string name="restore_snapshot_load_failed">無法載入快照</string>
+    <string name="restore_session_expired">恢復任務已失效，請重新選擇快照。</string>
+    <string name="restore_cancel_description">立即停止還原？已還原的資料將保留，目前項目可能僅還原了部分資料。</string>
+    <string name="restore_process_failed">恢復意外中斷，部分資料可能已恢復。</string>
+    <string name="restore_finished_with_errors">恢復結束，有失敗項目</string>
+    <string name="restore_result_restored">已恢復</string>
+    <string name="restore_result_skipped">已跳過</string>
+    <string name="restore_result_not_processed">未執行</string>
+    <string name="restore_skipped_count">%1$s · 跳過 %2$d 項</string>
+    <string name="restore_result_counts">%1$s · 失敗 %2$d 項 · 跳過 %3$d 項</string>
+    <string name="backup_interrupted">備份已中斷</string>
+    <string name="backup_partial_failure">部分備份項目失敗或未處理</string>
+    <string name="backup_start_failed">無法啟動備份</string>
+    <string name="restore_interrupted">還原已中斷</string>
+    <string name="restore_background_description">還原將在背景繼續。可透過通知返回查看進度。</string>
+    <string name="backup_restore_busy">已有備份或還原工作正在執行或停止，請等待其結束後再啟動新工作。</string>
+    <string name="view_active_task">查看目前工作</string>
+    <string name="detailed_app_data_selection">擴展資料項目</string>
+    <string name="detailed_app_data_selection_summary">在應用程式列表中，可為每個應用程式分別選擇內部資料、外部資料及額外資料。</string>
+    <string name="backup_zygisk_guard_available_title">應用程式啟動攔截可用</string>
+    <string name="backup_zygisk_guard_available_desc">備份期間可阻止應用程式重新啟動。</string>
+    <string name="backup_zygisk_guard_unavailable_title">應用程式啟動攔截不可用</string>
+    <string name="backup_zygisk_guard_unavailable_desc">備份期間應用程式可能會重新啟動。</string>
+    <string name="backup_affected_apps">受影響的應用程式</string>
+    <string name="copy_full_snapshot_id">複製完整 ID</string>
+    <string name="backup_archive_dirty_data">資料驗證失敗，已捨棄相關封存檔案。請關閉受影響的應用程式後重試。</string>
+    <string name="backup_rustic_dirty_data">資料驗證失敗的應用程式已從本次備份中排除。請關閉這些應用程式後重試。</string>
+
+    <!-- Used by the standalone Zygisk Guard installer. %1$s is the localized app name. -->
+    <string name="zygisk_guard_module_name">%1$s Zygisk Guard</string>
+    <string name="zygisk_guard_module_description">備份或恢復期間暫時阻止目標應用程式重新啟動。需要啟用 Zygisk。</string>
+    <string name="zygisk_guard_module_unsupported_android">僅支援 Android 7.0 或以上版本。</string>
+    <string name="zygisk_guard_module_unsupported_arch">不支援目前裝置架構</string>
+    <string name="zygisk_guard_module_missing_libraries">安裝套件不完整，缺少 Zygisk 模組檔案。</string>
+    <string name="zygisk_guard_module_update_failed">無法更新模組資訊（module.prop）。</string>
+    <string name="zygisk_guard_module_enable_zygisk">請在重新啟動前確保已啟用 Zygisk（或已安裝兼容的 Zygisk 模組）。</string>
+    <string name="zygisk_guard_module_session_locks">啟動攔截只會在備份或恢復期間暫時生效，工作結束或重新啟動後會自動解除。</string>
+    <string name="backup_saving_snapshot">正在提交快照……</string>
+    <string name="backup_retrying">正在重試備份……</string>
 </resources>

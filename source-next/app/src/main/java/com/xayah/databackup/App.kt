@@ -2,27 +2,26 @@ package com.xayah.databackup
 
 import android.app.Application
 import android.content.Context
+import androidx.work.Configuration
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
-import coil3.annotation.ExperimentalCoilApi
 import coil3.network.ktor3.KtorNetworkFetcherFactory
 import com.xayah.databackup.data.AppRepository
+import com.xayah.databackup.data.ArchiveRepository
 import com.xayah.databackup.data.BackupConfigRepository
 import com.xayah.databackup.data.BackupProcessRepository
+import com.xayah.databackup.data.BackupSelectionRepository
 import com.xayah.databackup.data.CallLogRepository
 import com.xayah.databackup.data.ContactRepository
 import com.xayah.databackup.data.FileRepository
 import com.xayah.databackup.data.GitHubReleaseRepository
 import com.xayah.databackup.data.MessageRepository
 import com.xayah.databackup.data.NetworkRepository
+import com.xayah.databackup.data.RestoreProcessRepository
+import com.xayah.databackup.data.RestoreRepository
+import com.xayah.databackup.data.RusticRepository
+import com.xayah.databackup.data.TaskRepository
 import com.xayah.databackup.data.TranslatorRepository
-import com.xayah.databackup.data.restore.RestoreRepository
-import com.xayah.databackup.data.rustic.RusticAppSourcePlanner
-import com.xayah.databackup.data.rustic.RusticBackupCoordinator
-import com.xayah.databackup.data.rustic.RusticBackupGateway
-import com.xayah.databackup.data.rustic.RusticBackupSelectionProvider
-import com.xayah.databackup.data.rustic.RusticBackupSourceCollector
-import com.xayah.databackup.data.rustic.RusticStructuredDataSerializer
 import com.xayah.databackup.feature.about.TranslatorsViewModel
 import com.xayah.databackup.feature.backup.BackupConfigViewModel
 import com.xayah.databackup.feature.backup.BackupLibraryViewModel
@@ -34,22 +33,29 @@ import com.xayah.databackup.feature.backup.call_logs.CallLogsViewModel
 import com.xayah.databackup.feature.backup.contacts.ContactsViewModel
 import com.xayah.databackup.feature.backup.messages.MessagesViewModel
 import com.xayah.databackup.feature.backup.networks.NetworksViewModel
-import com.xayah.databackup.feature.backup.rustic.RusticBackupProcessViewModel
 import com.xayah.databackup.feature.dashboard.DashboardViewModel
+import com.xayah.databackup.feature.restore.RestoreProcessViewModel
 import com.xayah.databackup.feature.restore.RestoreSetupViewModel
 import com.xayah.databackup.feature.restore.RestoreViewModel
+import com.xayah.databackup.feature.settings.AdvancedSettingsViewModel
 import com.xayah.databackup.feature.update.UpdatesViewModel
-import com.xayah.databackup.service.util.BackupAppsHelper
-import com.xayah.databackup.service.util.BackupCallLogsHelper
-import com.xayah.databackup.service.util.BackupContactsHelper
-import com.xayah.databackup.service.util.BackupMessagesHelper
-import com.xayah.databackup.service.util.BackupNetworksHelper
+import com.xayah.databackup.service.backup.BackupAppSourceHelper
+import com.xayah.databackup.service.backup.BackupMetadataHelper
+import com.xayah.databackup.service.backup.BackupMmsSourceHelper
+import com.xayah.databackup.service.backup.BackupSerializationHelper
+import com.xayah.databackup.service.backup.archive.ArchiveBackupAppsHelper
+import com.xayah.databackup.service.backup.archive.ArchiveBackupHelper
+import com.xayah.databackup.service.backup.rustic.RusticBackupHelper
+import com.xayah.databackup.service.backup.rustic.RusticBackupSourceHelper
+import com.xayah.databackup.service.restore.archive.ArchiveRestoreHelper
+import com.xayah.databackup.service.restore.rustic.RusticRestoreHelper
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
 import org.koin.core.context.GlobalContext.startKoin
 import org.koin.core.module.dsl.singleOf
+import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 import com.xayah.databackup.feature.restore.apps.AppsViewModel as RestoreAppsViewModel
@@ -58,42 +64,66 @@ import com.xayah.databackup.feature.restore.contacts.ContactsViewModel as Restor
 import com.xayah.databackup.feature.restore.messages.MessagesViewModel as RestoreMessagesViewModel
 import com.xayah.databackup.feature.restore.networks.NetworksViewModel as RestoreNetworksViewModel
 
-class App : Application(), SingletonImageLoader.Factory {
+class App : Application(), SingletonImageLoader.Factory, Configuration.Provider {
     companion object {
         lateinit var application: Application
     }
 
-    private val appModule = module {
-        singleOf(::RestoreRepository)
-        singleOf(::BackupConfigRepository)
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder().build()
+
+    private val mAppModule = module {
+        // Shared data repositories
         singleOf(::AppRepository)
         singleOf(::FileRepository)
         singleOf(::NetworkRepository)
         singleOf(::ContactRepository)
         singleOf(::CallLogRepository)
         singleOf(::MessageRepository)
-        singleOf(::BackupProcessRepository)
+        singleOf(::ArchiveRepository)
+        singleOf(::RusticRepository)
         singleOf(::GitHubReleaseRepository)
         singleOf(::TranslatorRepository)
-        singleOf(::BackupAppsHelper)
-        singleOf(::BackupNetworksHelper)
-        singleOf(::BackupContactsHelper)
-        singleOf(::BackupCallLogsHelper)
-        singleOf(::BackupMessagesHelper)
-        singleOf(::RusticAppSourcePlanner)
-        singleOf(::RusticStructuredDataSerializer)
-        singleOf(::RusticBackupGateway)
-        singleOf(::RusticBackupSelectionProvider)
-        singleOf(::RusticBackupSourceCollector)
-        singleOf(::RusticBackupCoordinator)
 
-        viewModelOf(::DashboardViewModel)
-        viewModelOf(::BackupSetupViewModel)
+        // Backup configuration and selection
+        singleOf(::BackupConfigRepository)
+        singleOf(::BackupSelectionRepository)
+
+        // Shared backup operations
+        singleOf(::BackupAppSourceHelper)
+        singleOf(::BackupMmsSourceHelper)
+        singleOf(::BackupSerializationHelper)
+        singleOf(::BackupMetadataHelper)
+
+        singleOf(::TaskRepository)
+
+        // Backup backends and execution
+        singleOf(::ArchiveBackupAppsHelper)
+        singleOf(::ArchiveBackupHelper)
+        singleOf(::RusticBackupSourceHelper)
+        singleOf(::RusticBackupHelper)
+        single { BackupProcessRepository(get<ArchiveBackupHelper>(), get<RusticBackupHelper>(), get(), get()) }
+
+        // Restore backends and execution
+        singleOf(::ArchiveRestoreHelper)
+        singleOf(::RusticRestoreHelper)
+        single { RestoreProcessRepository(get<RusticRestoreHelper>(), get<ArchiveRestoreHelper>(), get()) }
+        // Each restore navigation entry owns its selection and pending request.
+        factory { RestoreRepository(get(), get(), get()) }
+
+        // Backup screens
         viewModelOf(::BackupLibraryViewModel)
         viewModelOf(::NewBackupViewModel)
-        viewModelOf(::BackupProcessViewModel)
-        viewModelOf(::RusticBackupProcessViewModel)
         viewModelOf(::BackupConfigViewModel)
+        viewModelOf(::BackupSetupViewModel)
+        viewModelOf(::AppsViewModel)
+        viewModelOf(::NetworksViewModel)
+        viewModelOf(::ContactsViewModel)
+        viewModelOf(::CallLogsViewModel)
+        viewModelOf(::MessagesViewModel)
+        viewModel { parameters -> BackupProcessViewModel(get(), parameters.get()) }
+
+        // Restore screens
         viewModelOf(::RestoreViewModel)
         viewModelOf(::RestoreAppsViewModel)
         viewModelOf(::RestoreNetworksViewModel)
@@ -101,13 +131,13 @@ class App : Application(), SingletonImageLoader.Factory {
         viewModelOf(::RestoreCallLogsViewModel)
         viewModelOf(::RestoreMessagesViewModel)
         viewModelOf(::RestoreSetupViewModel)
-        viewModelOf(::AppsViewModel)
-        viewModelOf(::NetworksViewModel)
-        viewModelOf(::ContactsViewModel)
-        viewModelOf(::CallLogsViewModel)
-        viewModelOf(::MessagesViewModel)
+        viewModel { parameters -> RestoreProcessViewModel(get(), parameters.get()) }
+
+        // Dashboard, updates and about screens
+        viewModelOf(::DashboardViewModel)
         viewModelOf(::UpdatesViewModel)
         viewModelOf(::TranslatorsViewModel)
+        viewModelOf(::AdvancedSettingsViewModel)
     }
 
     override fun onCreate() {
@@ -117,11 +147,10 @@ class App : Application(), SingletonImageLoader.Factory {
         startKoin {
             androidLogger()
             androidContext(application)
-            modules(appModule)
+            modules(mAppModule)
         }
     }
 
-    @OptIn(ExperimentalCoilApi::class)
     override fun newImageLoader(context: Context): ImageLoader {
         return ImageLoader.Builder(context)
             .components {

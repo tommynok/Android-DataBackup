@@ -1,347 +1,213 @@
 package com.xayah.databackup.data
 
-import androidx.annotation.FloatRange
-import arrow.optics.optics
-import com.xayah.databackup.App.Companion.application
-import com.xayah.databackup.R
-import com.xayah.databackup.database.entity.App
-import com.xayah.databackup.database.entity.CallLog
-import com.xayah.databackup.database.entity.Contact
-import com.xayah.databackup.database.entity.Mms
-import com.xayah.databackup.database.entity.Network
-import com.xayah.databackup.database.entity.Sms
-import com.xayah.databackup.entity.BackupConfig
-import com.xayah.databackup.service.BackupService
-import com.xayah.databackup.util.ShellHelper
+import com.xayah.databackup.entity.BackupBackendType
+import com.xayah.databackup.entity.backup.BackupEvent
+import com.xayah.databackup.entity.backup.BackupRequest
+import com.xayah.databackup.entity.backup.BackupSelection
+import com.xayah.databackup.entity.backup.BackupStage
+import com.xayah.databackup.entity.backup.BackupState
+import com.xayah.databackup.entity.backup.BackupStatus
+import com.xayah.databackup.entity.backup.finish
+import com.xayah.databackup.entity.backup.reduce
+import com.xayah.databackup.entity.backup.toInitialState
+import com.xayah.databackup.rootservice.RemoteRootService
+import com.xayah.databackup.service.backup.BackupHelper
+import com.xayah.databackup.util.LogHelper
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.update
-
-@optics
-data class ProcessItem(
-    val isLoading: Boolean = true,
-    val isSelected: Boolean = false,
-    val currentIndex: Int = 0,
-    val totalCount: Int = 0,
-    val msg: String = application.getString(R.string.idle),
-    @FloatRange(0.0, 1.0) val progress: Float = 0f
-) {
-    companion object
-}
-
-@optics
-data class ProcessAppDataDetailItem(
-    val bytes: Long = 0L,
-    val speed: Long = 0L,
-    val status: Int = 0,
-    val info: String = "",
-) {
-    companion object
-}
-
-@optics
-data class ProcessAppDataItem(
-    val enabled: Boolean = true,
-    val title: String = "",
-    val subtitle: String = application.getString(R.string.idle),
-    val msg: String = application.getString(R.string.idle),
-    val details: List<ProcessAppDataDetailItem> = listOf(),
-) {
-    companion object
-}
-
-@optics
-data class ProcessAppItem(
-    val label: String = "",
-    val packageName: String = "",
-    val userId: Int = 0,
-    val apkItem: ProcessAppDataItem = ProcessAppDataItem(
-        title = application.getString(R.string.apk),
-        details = listOf(
-            ProcessAppDataDetailItem(),
-        )
-    ),
-    val intDataItem: ProcessAppDataItem = ProcessAppDataItem(
-        title = application.getString(R.string.internal_data),
-        details = listOf(
-            ProcessAppDataDetailItem(),
-            ProcessAppDataDetailItem(),
-        )
-    ),
-    val extDataItem: ProcessAppDataItem = ProcessAppDataItem(
-        title = application.getString(R.string.external_data),
-        details = listOf(
-            ProcessAppDataDetailItem(),
-        )
-    ),
-    val addlDataItem: ProcessAppDataItem = ProcessAppDataItem(
-        title = application.getString(R.string.additional_data),
-        details = listOf(
-            ProcessAppDataDetailItem(),
-            ProcessAppDataDetailItem(),
-        )
-    ),
-    @FloatRange(0.0, 1.0) val progress: Float = 0f
-) {
-    companion object
-}
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.job
+import kotlinx.coroutines.withContext
 
 class BackupProcessRepository(
-    private val mAppRepo: AppRepository,
-    private val mFileRepo: FileRepository,
-    private val mNetworkRepo: NetworkRepository,
-    private val mContactRepo: ContactRepository,
-    private val mCallLogRepo: CallLogRepository,
-    private val nMessageRepo: MessageRepository,
-    private val mBackupConfigRepo: BackupConfigRepository,
+    private val mArchiveHelper: BackupHelper,
+    private val mRusticHelper: BackupHelper,
+    private val mConfigRepo: BackupConfigRepository,
+    private val mTaskRepo: TaskRepository,
+    private val mStopRootService: suspend () -> Unit = { RemoteRootService.stopService() },
 ) {
     companion object {
         private const val TAG = "BackupProcessRepository"
     }
 
-    var mIsCanceled: Boolean = false
-        private set
+    private class Session(request: BackupRequest, state: BackupState) {
+        var pendingRequest: BackupRequest? = request
+        val state = MutableStateFlow(state)
+        var job: Job? = null
+        var stopCompletion: CompletableDeferred<Unit>? = null
+        var isInterrupted: Boolean = false
+        var hasStopFailure: Boolean = false
+        val task = TaskInfo(request.id, TaskType.Backup, request.backendType)
+    }
 
-    private var _backupConfig: BackupConfig = BackupConfig()
+    private val mLock = Any()
+    private val mSessions = mutableMapOf<String, Session>()
+    private val _latestState = MutableStateFlow<BackupState?>(null)
+    val latestState: StateFlow<BackupState?> = _latestState.asStateFlow()
 
-    private var _appsItem: MutableStateFlow<ProcessItem> = MutableStateFlow(ProcessItem())
-    private var _apps: List<App> = listOf()
-    private var _processAppItems: MutableStateFlow<List<ProcessAppItem>> = MutableStateFlow(listOf())
+    fun getStateOrNull(id: String): StateFlow<BackupState>? = synchronized(mLock) {
+        mSessions[id]?.state?.asStateFlow()
+    }
 
-    private var _filesItem: MutableStateFlow<ProcessItem> = MutableStateFlow(ProcessItem())
-    private var _files: List<Any> = listOf()
+    /**
+     * Navigation may be restored after process death, while in-memory tasks are lost.
+     * Return a display-only interrupted state without creating a session.
+     */
+    fun getState(id: String): StateFlow<BackupState> = getStateOrNull(id)
+        ?: MutableStateFlow(BackupState(id, backendType = BackupBackendType.Archive, status = BackupStatus.Interrupted)).asStateFlow()
 
-    private var _networksItem: MutableStateFlow<ProcessItem> = MutableStateFlow(ProcessItem())
-    private var _networks: List<Network> = listOf()
+    fun prepare(selection: BackupSelection): BackupState {
+        val request = BackupRequest(selection)
+        check(request.getConfig().path.isNotBlank()) { "Backup destination is empty" }
+        val state = request.toInitialState()
+        synchronized(mLock) {
+            check(mSessions.values.none { it.state.value.isActive || it.job != null }) { "A backup is already running" }
+            val session = Session(request, state)
+            mTaskRepo.acquire(session.task)
+            mSessions[request.id] = session
+            _latestState.value = state
+        }
+        return state
+    }
 
-    private var _contactsItem: MutableStateFlow<ProcessItem> = MutableStateFlow(ProcessItem())
-    private var _contacts: List<Contact> = listOf()
+    fun canExecute(id: String): Boolean = synchronized(mLock) {
+        mSessions[id]?.let { it.pendingRequest != null && it.state.value.status == BackupStatus.Pending } == true
+    }
 
-    private var _callLogsItem: MutableStateFlow<ProcessItem> = MutableStateFlow(ProcessItem())
-    private var _callLogs: List<CallLog> = listOf()
-
-    private var _messagesItem: MutableStateFlow<ProcessItem> = MutableStateFlow(ProcessItem())
-    private var _smsList: List<Sms> = listOf()
-    private var _mmsList: List<Mms> = listOf()
-
-    suspend fun loadAppsProcessItems() {
-        _apps = mAppRepo.appsFilteredAndSelected.first()
-        _appsItem.update {
-            it.copy(
-                isLoading = false,
-                isSelected = mAppRepo.isBackupAppsSelected.first(),
-                currentIndex = 0,
-                totalCount = _apps.size,
-                progress = 0f
-            )
+    fun failToStart(id: String) {
+        synchronized(mLock) {
+            val session = mSessions[id] ?: return
+            if (session.job != null || session.state.value.status != BackupStatus.Pending) {
+                return
+            }
+            session.pendingRequest = null
+            updateState(id) { it.finish(BackupStatus.Failed) }
+            mTaskRepo.release(session.task)
         }
     }
 
-    suspend fun loadFilesProcessItems() {
-        _files = mFileRepo.filesSelected.first()
-        _filesItem.update {
-            it.copy(
-                isLoading = false,
-                isSelected = mFileRepo.isBackupFilesSelected.first(),
-                currentIndex = 0,
-                totalCount = _files.size,
-                progress = 0f
-            )
+    suspend fun execute(id: String) {
+        val executionJob = currentCoroutineContext().job
+        val request = synchronized(mLock) {
+            val session = mSessions[id] ?: return
+            if (!canExecute(id)) {
+                return
+            }
+            val pending = checkNotNull(session.pendingRequest)
+            session.pendingRequest = null
+            session.job = executionJob
+            executionJob.invokeOnCompletion {
+                synchronized(mLock) {
+                    session.job = null
+                    if (!session.hasStopFailure) {
+                        mTaskRepo.release(session.task)
+                    }
+                }
+            }
+            updateState(id) { it.copy(status = BackupStatus.Running) }
+            pending
         }
-    }
-
-    suspend fun loadNetworksProcessItems() {
-        _networks = mNetworkRepo.networksSelected.first()
-        _networksItem.update {
-            it.copy(
-                isLoading = false,
-                isSelected = mNetworkRepo.isBackupNetworksSelected.first(),
-                currentIndex = 0,
-                totalCount = _networks.size,
-                progress = 0f
-            )
-        }
-    }
-
-    suspend fun loadContactsProcessItems() {
-        _contacts = mContactRepo.contactsSelected.first()
-        _contactsItem.update {
-            it.copy(
-                isLoading = false,
-                isSelected = mContactRepo.isBackupContactsSelected.first(),
-                currentIndex = 0,
-                totalCount = _contacts.size,
-                progress = 0f
-            )
-        }
-    }
-
-    suspend fun loadCallLogsProcessItems() {
-        _callLogs = mCallLogRepo.callLogsSelected.first()
-        _callLogsItem.update {
-            it.copy(
-                isLoading = false,
-                isSelected = mCallLogRepo.isBackupCallLogsSelected.first(),
-                currentIndex = 0,
-                totalCount = _callLogs.size,
-                progress = 0f
-            )
-        }
-    }
-
-    suspend fun loadMessagesProcessItems() {
-        _smsList = nMessageRepo.smsListSelected.first()
-        _mmsList = nMessageRepo.mmsListSelected.first()
-        _messagesItem.update {
-            it.copy(
-                isLoading = false,
-                isSelected = nMessageRepo.isBackupMessagesSelected.first(),
-                currentIndex = 0,
-                totalCount = _smsList.size + _mmsList.size,
-                progress = 0f
-            )
-        }
-    }
-
-    private suspend fun loadProcessItems() {
-        clearProcessAppItems()
-        loadAppsProcessItems()
-        loadFilesProcessItems()
-        loadNetworksProcessItems()
-        loadContactsProcessItems()
-        loadCallLogsProcessItems()
-        loadMessagesProcessItems()
-    }
-
-    private fun loadBackupPath() {
-        _backupConfig = mBackupConfigRepo.getCurrentConfig()
-    }
-
-    suspend fun cancel() {
-        if (mIsCanceled.not()) {
-            mIsCanceled = true
-            ShellHelper.killRootService()
-        }
-    }
-
-    suspend fun onStart() {
-        mIsCanceled = false
-        loadBackupPath()
-        loadProcessItems()
-        BackupService.start()
-    }
-
-    fun getBackupConfig(): BackupConfig {
-        return _backupConfig
-    }
-
-    fun getAppsItem(): MutableStateFlow<ProcessItem> {
-        return _appsItem
-    }
-
-    fun getFilesItem(): MutableStateFlow<ProcessItem> {
-        return _filesItem
-    }
-
-    fun getNetworksItem(): MutableStateFlow<ProcessItem> {
-        return _networksItem
-    }
-
-    fun getContactsItem(): MutableStateFlow<ProcessItem> {
-        return _contactsItem
-    }
-
-    fun getCallLogsItem(): MutableStateFlow<ProcessItem> {
-        return _callLogsItem
-    }
-
-    fun getMessagesItem(): MutableStateFlow<ProcessItem> {
-        return _messagesItem
-    }
-
-    fun getApps(): List<App> {
-        return _apps
-    }
-
-    fun getNetworks(): List<Network> {
-        return _networks
-    }
-
-    fun getContacts(): List<Contact> {
-        return _contacts
-    }
-
-    fun getCallLogs(): List<CallLog> {
-        return _callLogs
-    }
-
-    fun getSmsList(): List<Sms> {
-        return _smsList
-    }
-
-    fun getMmsList(): List<Mms> {
-        return _mmsList
-    }
-
-    fun reset() {
-        updateAppsItem { ProcessItem() }
-        updateFilesItem { ProcessItem() }
-        updateNetworksItem { ProcessItem() }
-        updateContactsItem { ProcessItem() }
-        updateCallLogsItem { ProcessItem() }
-        updateMessagesItem { ProcessItem() }
-        clearProcessAppItems()
-    }
-
-    fun clearProcessAppItems() {
-        _processAppItems.value = listOf()
-    }
-
-    fun getProcessAppItems(): MutableStateFlow<List<ProcessAppItem>> {
-        return _processAppItems
-    }
-
-    fun updateAppsItem(onUpdate: ProcessItem.() -> ProcessItem) {
-        _appsItem.value = onUpdate(_appsItem.value)
-    }
-
-    fun updateFilesItem(onUpdate: ProcessItem.() -> ProcessItem) {
-        _filesItem.value = onUpdate(_filesItem.value)
-    }
-
-    fun updateNetworksItem(onUpdate: ProcessItem.() -> ProcessItem) {
-        _networksItem.value = onUpdate(_networksItem.value)
-    }
-
-    fun updateContactsItem(onUpdate: ProcessItem.() -> ProcessItem) {
-        _contactsItem.value = onUpdate(_contactsItem.value)
-    }
-
-    fun updateCallLogsItem(onUpdate: ProcessItem.() -> ProcessItem) {
-        _callLogsItem.value = onUpdate(_callLogsItem.value)
-    }
-
-    fun updateMessagesItem(onUpdate: ProcessItem.() -> ProcessItem) {
-        _messagesItem.value = onUpdate(_messagesItem.value)
-    }
-
-    fun addProcessAppItem(item: ProcessAppItem) {
-        _processAppItems.update {
-            val items = it.toMutableList()
-            items.add(item)
-            items
-        }
-    }
-
-    fun updateProcessAppItem(onUpdate: ProcessAppItem.() -> ProcessAppItem) {
-        val currentList = _processAppItems.value
-        val newList = currentList.mapIndexed { index, item ->
-            if (index == currentList.size - 1) {
-                onUpdate(item)
-            } else {
-                item
+        var terminalStatus = BackupStatus.Failed
+        try {
+            val helper = when (request.backendType) {
+                BackupBackendType.Archive -> mArchiveHelper
+                BackupBackendType.Rustic -> mRusticHelper
+            }
+            val result = helper.backup(request) { event ->
+                if (executionJob.isActive) {
+                    updateState(id) { it.reduce(event) }
+                }
+            }
+            currentCoroutineContext().ensureActive()
+            updateState(id) { it.copy(result = result).reduce(BackupEvent.StageChanged(BackupStage.FinalizeBackup)) }
+            mConfigRepo.setupBackupConfig(request.getConfig())
+            currentCoroutineContext().ensureActive()
+            terminalStatus = if (result.hasFailures) BackupStatus.PartialFailure else BackupStatus.Completed
+        } catch (error: CancellationException) {
+            terminalStatus = BackupStatus.Canceled
+            withContext(NonCancellable) {
+                val hasStopRequest = synchronized(mLock) { mSessions[id]?.stopCompletion != null }
+                if (!hasStopRequest) {
+                    runCatching { cancel(id, isInterrupted = true) }.onFailure {
+                        LogHelper.w(TAG, "execute", "Cannot confirm Root termination")
+                    }
+                }
+            }
+            throw error
+        } catch (error: Exception) {
+            LogHelper.w(TAG, "execute", "Backup failed: error=${error.javaClass.simpleName}")
+        } finally {
+            withContext(NonCancellable) {
+                val stopCompletion = synchronized(mLock) { mSessions[id]?.stopCompletion }
+                stopCompletion?.await()
+                synchronized(mLock) {
+                    val session = checkNotNull(mSessions[id])
+                    val status = when {
+                        session.isInterrupted || session.hasStopFailure -> BackupStatus.Interrupted
+                        session.stopCompletion != null -> BackupStatus.Canceled
+                        else -> terminalStatus
+                    }
+                    updateState(id) { it.finish(status) }
+                }
             }
         }
-        _processAppItems.value = newList
+    }
+
+    /** Stop is scoped to this request. Completion waits for root termination and backend cleanup before accepting another request. */
+    suspend fun cancel(id: String, isInterrupted: Boolean = false) {
+        val job: Job?
+        val stopCompletion: CompletableDeferred<Unit>
+        synchronized(mLock) {
+            val session = mSessions[id] ?: return
+            if (!session.state.value.isActive || (session.state.value.backendType == BackupBackendType.Rustic && !isInterrupted)) {
+                return
+            }
+            if (session.stopCompletion != null) {
+                session.isInterrupted = session.isInterrupted || isInterrupted
+                return
+            }
+            session.isInterrupted = isInterrupted
+            stopCompletion = CompletableDeferred()
+            session.stopCompletion = stopCompletion
+            session.pendingRequest = null
+            job = session.job
+            updateState(id) { it.copy(status = BackupStatus.Canceling) }
+            job?.cancel(CancellationException("Backup stop requested"))
+        }
+        withContext(NonCancellable + Dispatchers.IO) {
+            try {
+                if (job != null) {
+                    mStopRootService()
+                } else {
+                    synchronized(mLock) {
+                        val session = checkNotNull(mSessions[id])
+                        updateState(id) { it.finish(if (session.isInterrupted) BackupStatus.Interrupted else BackupStatus.Canceled) }
+                        mTaskRepo.release(session.task)
+                    }
+                }
+            } catch (error: Exception) {
+                synchronized(mLock) { mSessions[id]?.hasStopFailure = true }
+                throw error
+            } finally {
+                stopCompletion.complete(Unit)
+            }
+        }
+    }
+
+    private fun updateState(id: String, transform: (BackupState) -> BackupState) {
+        synchronized(mLock) {
+            val session = mSessions[id] ?: return
+            session.state.value = transform(session.state.value)
+            if (_latestState.value?.id == id) {
+                _latestState.value = session.state.value
+            }
+        }
     }
 }
